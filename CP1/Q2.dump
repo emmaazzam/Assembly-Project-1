@@ -1,0 +1,25 @@
+Hex dump of section '.vectors':
+  0x00000000 00000420 01010000                   ... ....
+
+
+Hex dump of section '.text':
+  0x00000100 174811df 00240025 002614df 411c13d0 .H...$.%.&..A...
+  0x00000110 0a2811d0 3028f8db 392801dc 0136f4e7 .(..0(..9(...6..
+  0x00000120 4128f2db 5a2801dc 0134eee7 6128ecdb A(..Z(...4..a(..
+  0x00000130 7a28eadc 0135e8e7 0a4811df 200012df z(...5...H.. ...
+  0x00000140 0a2010df 084811df 280012df 0a2010df . ...H..(.... ..
+  0x00000150 064811df 300012df 0a2010df 002000df .H..0.... ... ..
+  0x00000160 70010000 8d010000 b0010000 d3010000 p...............
+
+
+Hex dump of section '.rodata':
+  0x00000170 0a506c65 61736520 656e7465 7220696e .Please enter in
+  0x00000180 70757420 73747269 6e673a20 000a4e75 put string: ..Nu
+  0x00000190 6d626572 206f6620 75707065 72206361 mber of upper ca
+  0x000001a0 73652063 68617261 63746572 733a2000 se characters: .
+  0x000001b0 0a4e756d 62657220 6f66206c 6f776572 .Number of lower
+  0x000001c0 20636173 65206368 61726163 74657273  case characters
+  0x000001d0 3a20000a 4e756d62 6572206f 66206469 : ..Number of di
+  0x000001e0 67697473 3a2000                     gits: .
+
+readelf: Warning: Section '.data' was not dumped because it does not exist
