@@ -338,6 +338,85 @@ void step(void)
         r[rd] = hw & 0xFF;
         set_nz(r[rd]);
     }
+
+         else if ((hw & 0xF800) == 0x1800) {           /* ADDS/SUBS register or immediate */
+        int rd = hw & 7;
+        int rn = (hw >> 3) & 7;
+        int operand = (hw >> 6) & 7;
+        int immediate = (hw >> 10) & 1;
+        int subtract = (hw >> 9) & 1;
+
+        uint32_t a = r[rn];
+        uint32_t b = immediate ? operand : r[operand];
+        uint32_t result;
+
+        if (subtract) {
+            result = a - b;
+            C = (a >= b);
+            V = (((a ^ b) & (a ^ result)) >> 31) & 1;
+        }
+        else {
+            uint64_t sum = (uint64_t)a + b;
+            result = (uint32_t)sum;
+            C = (sum >> 32) & 1;
+            V = ((~(a ^ b) & (a ^ result)) >> 31) & 1;
+        }
+
+        r[rd] = result;
+        set_nz(result);
+    }
+
+        else if ((hw & 0xFC00) == 0x4000) {           /* Data-processing register */
+        int op = (hw >> 6) & 0xF;
+        int rm = (hw >> 3) & 7;
+        int rd = hw & 7;
+
+        uint32_t a = r[rd];
+        uint32_t b = r[rm];
+        uint32_t result;
+
+        switch (op) {
+        case 0:                                    /* ANDS */
+            result = a & b;
+            r[rd] = result;
+            set_nz(result);
+            break;
+
+        case 1:                                    /* EORS */
+            result = a ^ b;
+            r[rd] = result;
+            set_nz(result);
+            break;
+
+        case 5: {                                  /* ADCS */
+            uint32_t carry = C;
+            uint64_t sum = (uint64_t)a + b + carry;
+            result = (uint32_t)sum;
+
+            r[rd] = result;
+            N = result >> 31;
+            Z = (result == 0);
+            C = (sum >> 32) & 1;
+
+            int64_t signed_sum = (int64_t)(int32_t)a
+                               + (int64_t)(int32_t)b + carry;
+            V = (signed_sum > INT32_MAX || signed_sum < INT32_MIN);
+            break;
+        }
+
+        case 12:                                   /* ORRS */
+            result = a | b;
+            r[rd] = result;
+            set_nz(result);
+            break;
+
+        default:
+            fault("UNDEFINED");
+        }
+    }
+
+
+       
     else if ((hw & 0xF800) == 0xE000) {           /* B label (unconditional) */
         int32_t off = hw & 0x7FF;
         if (off & 0x400) off -= 0x800;            /* sign-extend 11 bits */
