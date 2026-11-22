@@ -112,76 +112,118 @@ void disasm(uint32_t pc, uint32_t hw, uint32_t hw2, char *out){
 //        sprintf(out, "movs r%d, #%d", rd, imm);
 //    }
 
-//MOVE
-     if ((hw& 0xFFC0)==0x0000){//movs
-        int rd = hw &7;
-        int rm = (hw>>3) & 7;
-        sprintf(out, "movs r%d, r%d", rd, rm);
-    }
-else if ((hw& 0xFFC0)==0x43C0){//MVN
+//MOV
+ if ((hw& 0xFFC0)==0x43C0){//MVN
     int rd = hw &7;
     int rm = (hw>>3) & 7;
     sprintf(out, "mvns r%d, r%d", rd, rm);
 }
-else if ((hw & 0xF800) == 0x2000) {//movs imm
+else if ((hw & 0xF800) == 0x2000) {//MOVS imm
     sprintf(out, "movs r%d, #%d", (hw >> 8) & 7, hw & 0xFF);
+}
+else if ((hw & 0xF800) == 0x0000 &&
+         ((hw >> 6) & 31) == 0) {
+    int rd = hw & 7;
+    int rm = (hw >> 3) & 7;
+    sprintf(out, "movs r%d, r%d", rd, rm);
+}
+    //    else if ((hw& 0xFFC0)==0x0000){//MOVS
+    //       int rd = hw &7;
+    //       int rm = (hw>>3) & 7;
+    //       sprintf(out, "movs r%d, r%d, #0", rd, rm);
+    //   }
+else if ((hw & 0xFF00) == 0x4600) {//MOV(high registers)
+    int rd = (hw & 7) | ((hw >> 4) & 8);
+    int rm = (hw >> 3) & 0xF;
+
+    sprintf(out, "mov r%d, r%d", rd, rm);
 }
 
 //ARITHMETIC
-else if ((hw &0xF800)==0x3000){ //ADD imm
-    int rd = (hw>>8)&7;
-    int imm = hw& 0xFF;
-    sprintf(out, "adds r%d, #%d", rd, imm);
+//else if ((hw &0xF800)==0x3000){ //ADD imm
+//    int rd = (hw>>8)&7;
+//    int imm = hw& 0xFF;
+//    sprintf(out, "adds r%d, #%d", rd, imm);
+//}
+//else if ((hw&0xFE00)==0x1800){ //ADD
+//    int rd = hw &7;
+//    int rn = (hw>>3)&7;
+//    int rm = (hw>>6)&7;
+//    sprintf(out, "add r%d, r%d, r%d", rd, rn, rm);
+//}
+//else if ((hw & 0xFE00) == 0x1A00) {//SUB
+//    sprintf(out, "subs r%d, r%d, r%d", hw & 7, (hw >> 3) & 7, (hw >> 6) & 7);
+//}
+//else if ((hw & 0xF800) == 0x3800) {//SUB imm
+//    sprintf(out, "subs r%d, #%d", (hw >> 8) & 7, hw & 0xFF);
+//}
+    
+else if ((hw & 0xF800) == 0x1800) {//allows all variations
+    
+    int rd = hw & 7;
+    int rn = (hw >> 3) & 7;
+    int operand = (hw >> 6) & 7;
+    
+    int immediate = (hw >> 10) & 1;
+    int subtract = (hw >> 9) & 1;
+    
+    if (immediate && subtract){
+        sprintf(out, "subs r%d, r%d, #%d", rd, rn, operand);}
+    
+    else if (!immediate && subtract){
+        sprintf(out, "subs r%d, r%d, r%d", rd, rn, operand);}
+        
+        else if (immediate && !subtract){
+            sprintf(out, "adds r%d, r%d, #%d", rd, rn, operand);}
+    
+    
+    else{
+        sprintf(out, "adds r%d, r%d, r%d", rd, rn, operand);
+    }}
+    
+else if ((hw & 0xF800) == 0x3000) {
+    sprintf(out, "adds r%d, #%d", (hw >> 8) & 7, hw & 0xFF);
 }
-else if ((hw&0xFE00)==0x1800){ //ADD
-    int rd = hw &7;
-    int rn = (hw>>3)&7;
-    int rm = (hw>>6)&7;
-    sprintf(out, "adds r%d, r%d, r%d", rd, rn, rm);
+else if ((hw & 0xF800) == 0x3800) {
+    sprintf(out, "subs r%d, #%d", (hw >> 8) & 7, hw & 0xFF);
 }
-else if ((hw & 0xFE00) == 0x1C00) { // ADDS
-    sprintf(out, "adds r%d, r%d, #%d", hw & 7, (hw >> 3) & 7, (hw >> 6) & 7);
-}
+
 else if ((hw & 0xFFC0) == 0x4140) { //ADC
     sprintf(out, "adcs r%d, r%d", hw & 7, (hw >> 3) & 7);
     }
-    //else if ((hw & 0xF800) == 0xA000) {//ADR
-    //        uint32_t target = ((pc + 4) & ~3u) + (hw & 0xFF) * 4;
-    //        sprintf(out, "add r%d, pc, #%d\t; (0x%x)", (hw >> 8) & 7, (hw & 0xFF) * 4, target);
-    //    }
-//else if ((hw & 0xFF00) == 0x4400) { // ADD Rd, Rm (high registers)
-//    int rd = (hw & 7) | ((hw >> 4) & 8);
-//    int rm = (hw >> 3) & 0xF;
-//    sprintf(out, "add r%d, r%d", rd, rm);
-//}
-//
-//else if ((hw & 0xF800) == 0xA800) { // ADD Rd, SP, #imm8*4
-//    sprintf(out, "add r%d, sp, #%d", (hw >> 8) & 7, (hw & 0xFF) * 4);
-//}
-//else if ((hw & 0xFF80) == 0xB000) { // ADD SP, #imm7*4
-//    sprintf(out, "add sp, #%d", (hw & 0x7F) * 4);
-//}
-//else if ((hw & 0xFF80) == 0xB080) { // SUB SP, #imm7*4
-//    sprintf(out, "sub sp, #%d", (hw & 0x7F) * 4);
-//}
-    else if ((hw & 0xFE00) == 0x1A00) {//SUB
-        sprintf(out, "subs r%d, r%d, r%d", hw & 7, (hw >> 3) & 7, (hw >> 6) & 7);
+else if ((hw & 0xF800) == 0xA000) {//ADR
+        uint32_t target = ((pc + 4) & ~3u) + (hw & 0xFF) * 4;
+        sprintf(out, "add r%d, pc, #%d; (0x%x)", (hw >> 8) & 7, (hw & 0xFF) * 4, target);
+    }
+else if ((hw & 0xFF00) == 0x4400) { //ADD(high registers)
+    int rd = (hw & 7) | ((hw >> 4) & 8);
+    int rm = (hw >> 3) & 0xF;
+    sprintf(out, "add r%d, r%d", rd, rm);
 }
-    else if ((hw & 0xF800) == 0x3800) {//SUB imm
-        sprintf(out, "subs r%d, #%d", (hw >> 8) & 7, hw & 0xFF);
+
+else if ((hw & 0xF800) == 0xA800) { //ADD rd, sp, imm
+    int rd = (hw>>8)&7;
+    int im = (hw&0xFF)*4;
+    sprintf(out, "add r%d, sp, #%d", rd, im);
 }
-    else if ((hw & 0xFE00) == 0x1E00) { //SUBS
-        sprintf(out, "subs r%d, r%d, #%d", hw & 7, (hw >> 3) & 7, (hw >> 6) & 7);
-    }
-    else if ((hw & 0xFFC0) == 0x4180) { //SBC
-        sprintf(out, "sbcs r%d, r%d", hw & 7, (hw >> 3) & 7);
-    }
-    else if ((hw & 0xFFC0) == 0x4240) { // NEG/RSB
-        sprintf(out, "negs r%d, r%d", hw & 7, (hw >> 3) & 7);
-    }
-    else if ((hw & 0xFFC0) == 0x4340) { //MUL
-        sprintf(out, "muls r%d, r%d", hw & 7, (hw >> 3) & 7);
-    }
+else if ((hw&0xFF80 )==0xB000){// ADD sp, imm
+    int im = (hw&0xFF)*4;
+    sprintf(out, "add sp, #%d", im);
+}
+
+else if ((hw & 0xFF80) == 0xB080) { //SUB sp, imm
+    sprintf(out, "sub sp, #%d", (hw & 0x7F) * 4);
+}
+
+else if ((hw & 0xFFC0) == 0x4180) { //SBC
+    sprintf(out, "sbcs r%d, r%d", hw & 7, (hw >> 3) & 7);
+}
+else if ((hw & 0xFFC0) == 0x4240) { //NEG/RSB
+    sprintf(out, "negs r%d, r%d", hw & 7, (hw >> 3) & 7);
+}
+else if ((hw & 0xFFC0) == 0x4340) { //MUL
+sprintf(out, "muls r%d, r%d", hw & 7, (hw >> 3) & 7);
+}
 
 //LOGIC & SHIFTS
     else if ((hw & 0xFFC0) == 0x4000) { //AND
@@ -208,34 +250,40 @@ else if ((hw & 0xFFC0) == 0x4140) { //ADC
     else if ((hw & 0xFFC0) == 0x4100) { //ASR
         sprintf(out, "asrs r%d, r%d", hw & 7, (hw >> 3) & 7);
     }
-//    else if ((hw & 0xF800) == 0x0000) {//LSL
-//        sprintf(out, "lsls r%d, r%d, #%d", hw & 7, (hw >> 3) & 7, (hw >> 6) & 0x1F);
-//    }
-//    else if ((hw & 0xF800) == 0x0800) {//LSR
-//        int imm = (hw >> 6) & 0x1F;
-//        sprintf(out, "lsrs r%d, r%d, #%d", hw & 7, (hw >> 3) & 7, imm ? imm : 32);
-//    }
-//    else if ((hw & 0xF800) == 0x1000) {//ASR
-//        int imm = (hw >> 6) & 0x1F;
-//        sprintf(out, "asrs r%d, r%d, #%d", hw & 7, (hw >> 3) & 7, imm ? imm : 32);
-//    }
-    else if ((hw & 0xFFC0) == 0x41C0) { //ROR
+    
+    else if ((hw & 0xF800) == 0x0000) {//LSL
+        sprintf(out, "lsls r%d, r%d, #%d", hw & 7, (hw >> 3) & 7, (hw >> 6) & 0x1F);
+    }
+    else if ((hw & 0xF800) == 0x0800) {//LSR
+        int imm = (hw >> 6) & 0x1F;
+        sprintf(out, "lsrs r%d, r%d, #%d", hw & 7, (hw >> 3) & 7, imm ? imm : 32);
+    }
+    else if ((hw & 0xF800) == 0x1000) {//ASR
+        int imm = (hw >> 6) & 0x1F;
+        sprintf(out, "asrs r%d, r%d, #%d", hw & 7, (hw >> 3) & 7, imm ? imm : 32);
+    }
+    else if ((hw & 0xFFC0) == 0x41C0) {//ROR
         sprintf(out, "rors r%d, r%d", hw & 7, (hw >> 3) & 7);
     }
-   
+  
 
 //COMPARE
     else if ((hw & 0xFFC0) == 0x4280) { //CMP
         sprintf(out, "cmp r%d, r%d", hw & 7, (hw >> 3) & 7);
     }
+    else if ((hw & 0xF800) == 0x2800) {//CMP corrected?
+        int rn = (hw >> 8) & 7;
+        int imm = hw & 0xFF;
+        sprintf(out, "cmp r%d, #%d", rn, imm);
+    }
     else if ((hw & 0xFFC0) == 0x42C0) { //CMN
         sprintf(out, "cmn r%d, r%d", hw & 7, (hw >> 3) & 7);
     }
-//    else if ((hw & 0xFF00) == 0x4500) { // CMP Rn, Rm (high registers)
-//        int rn = (hw & 7) | ((hw >> 4) & 8);
-//        int rm = (hw >> 3) & 0xF;
-//        sprintf(out, "cmp r%d, r%d", rn, rm);
-//    }
+    else if ((hw & 0xFF00) == 0x4500) { //CMP(high registers)
+        int rn = (hw & 7) | ((hw >> 4) & 8);
+        int rm = (hw >> 3) & 0xF;
+        sprintf(out, "cmp r%d, r%d", rn, rm);
+    }
 
 
 //EXTEND & REVERSE
@@ -257,12 +305,21 @@ else if ((hw & 0xFFC0) == 0xBA00) {//REV
 
 
 //LOAD & STORE
-    else if ((hw & 0xF800) == 0x6800) { //LDR
-        int rt = hw & 7;
-        int rn = (hw >> 3) & 7;
-        int imm = ((hw >> 6) & 0x1F) * 4;
-        sprintf(out, "ldr r%d, [r%d, #%d]", rt, rn, imm);
-    }
+    
+else if ((hw & 0xF800) == 0x4800) {
+    int rt = (hw >> 8) & 7;
+    int imm = (hw & 0xFF) * 4;
+    uint32_t addr = ((pc + 4) & ~3u) + imm;
+
+    sprintf(out, "ldr r%d, [pc, #%d] ; 0x%08x",
+            rt, imm, addr);
+}
+else if ((hw & 0xF800) == 0x6800) { //LDR
+    int rt = hw & 7;
+    int rn = (hw >> 3) & 7;
+    int imm = ((hw >> 6) & 0x1F) * 4;
+    sprintf(out, "ldr r%d, [r%d, #%d]", rt, rn, imm);
+}
 else if ((hw & 0xFE00) == 0x5800) {//LDR
     sprintf(out, "ldr r%d, [r%d, r%d]", hw & 7, (hw >> 3) & 7, (hw >> 6) & 7);
 }
@@ -284,29 +341,90 @@ else if ((hw & 0xFE00) == 0x5000) {//STR
 else if ((hw & 0xFE00) == 0x5200) {//STRH
         sprintf(out, "strh r%d, [r%d, r%d]", hw & 7, (hw >> 3) & 7, (hw >> 6) & 7);
     }
-else if ((hw & 0xFE00) == 0x5400) {//STRB
-        sprintf(out, "strb r%d, [r%d, r%d]", hw & 7, (hw >> 3) & 7, (hw >> 6) & 7);
+else if ((hw & 0xF800) == 0x7000) {//STRB
+        sprintf(out, "strb r%d, [r%d, #%d]", hw & 7, (hw >> 3) & 7, (hw >> 6) & 0x1F);
     }
+         else if ((hw & 0xFE00) == 0x5400) {//STRB
+             sprintf(out, "strb r%d, [r%d, r%d]", hw & 7, (hw >> 3) & 7, (hw >> 6) & 7);
+         }
+else if ((hw & 0xF800) == 0x6000) { // STR
+    sprintf(out, "str r%d, [r%d, #%d]", hw & 7, (hw >> 3) & 7, ((hw>>6) & 0x1F) * 4);
+}
 
-   
 //MULTIPLE
 //else if ((hw & 0xFE00)==0xB400 || (hw & 0xFE00)==0xBC00){ //POP
 //    int is_pop= (hw>>11)& 1;
 //}
+    
+else if ((hw & 0xFE00) == 0xB400 ||
+         (hw & 0xFE00) == 0xBC00) {
+
+    int is_pop = (hw & 0x0800) != 0;
+    int list = hw & 0xFF;
+    int extra = (hw >> 8) & 1;
+
+    char regs[80] = "";
+    int first = 1;
+
+    for (int i = 0; i < 8; i++) {
+        if (list & (1 << i)) {
+            char temp[10];
+            sprintf(temp, "%sr%d", first ? "" : ", ", i);
+            strcat(regs, temp);
+            first = 0;
+        }
+    }
+
+    if (extra) {
+        char temp[10];
+        sprintf(temp, "%s%s", first ? "" : ", ",
+                is_pop ? "pc" : "lr");
+        strcat(regs, temp);
+    }
+
+    sprintf(out, "%s {%s}", is_pop ? "pop" : "push", regs);
+}
 
 //CONTROL
+    else if ((hw & 0xF000) == 0xD000 && ((hw >> 8) & 0xF) < 14) {//decodes branches
+    int cond = (hw >> 8) & 0xF;
+    int32_t off = hw & 0xFF;
+
+    if (off & 0x80)
+        off -= 0x100; //-=?
+
+    const char *names[] = {"eq", "ne", "cs", "cc", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le"};
+    sprintf(out, "b%s 0x%08x", names[cond], pc + 4 + off * 2);
+}
+else if ((hw & 0xF800) == 0xE000) {//B
+    int32_t off = hw & 0x7FF;
+    if (off & 0x400) off -= 0x800; //-=?
+    sprintf(out, "b0x%08x", pc + 4 + off * 2);
+}
 else if ((hw & 0xFF87)==0x4780){//BLX
     sprintf(out, "blx r%d", (hw>>3)&0xF);
 }
-else if ((hw & 0xFF87)==0x4700){//BX
-    sprintf(out, "bx r%d", (hw>>3)&0xF);
+//else if ((hw & 0xFF87)==0x4700){//BX
+//    sprintf(out, "bx r%d", (hw>>3)&0xF);
+//}
+else if ((hw & 0xFF87) == 0x4700) {//BX
+    int rm = (hw >> 3) & 0xF;
+
+    if (rm == 14)
+        sprintf(out, "bx lr");
+    else if (rm == 15)
+        sprintf(out, "bx pc");
+    else
+        sprintf(out, "bx r%d", rm);
+}
+else if ((hw & 0xF800) == 0xF000 && (hw2 & 0xF800) == 0xF800) {//BL 32 bit
+    int32_t off = ((hw & 0x07FF) << 12) | ((hw2 & 0x07FF) << 1);
+    if (hw & 0x0400){
+        off |= 0xFF800000;
+    }
+    sprintf(out, "bl 0x%08x", pc + 4 + off);
 }
     
-//else if ((hw & 0xF800) == 0xE000) {//B
-//    int32_t off = hw & 0x7FF;
-//    if (off & 0x400) off -= 0x800;
-//    sprintf(out, "b\t0x%x", pc + 4 + off * 2);
-//}
 //SYSTEM
 else if ((hw & 0xFF00) == 0xDF00) { //SVC
     sprintf(out, "svc %d", hw & 0xFF);
@@ -314,9 +432,9 @@ else if ((hw & 0xFF00) == 0xDF00) { //SVC
 else if (hw == 0xBF00) { //NOP
     sprintf(out, "nop");
 }
-//else {
-//    sprintf(out, ".short 0x%04x", hw);
-//}
+else {
+    sprintf(out, ".short 0x%04x", hw); // default
+}
 //return 2;
 }
 
@@ -436,7 +554,6 @@ void step(void)
         svc(hw & 0xFF);
     }
     
-    }
     
     
     /* TODO: the other instructions in section 4 of the handout */
