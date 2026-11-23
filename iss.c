@@ -145,7 +145,7 @@ void load_dump(const char *path)
 
 void reset(void)
 {
-    r[13] = read_mem(0, 4);                  /* initial sp   */
+    r[13] = read_mem(0, 4) & ~3u;               /* initial sp with bits 1 and 0 cleared  */
     uint32_t pc = read_mem(4, 4);            /* reset vector */
     r[15] = pc;                            /* diagnostic uses the reset vector */
     if (!(pc & 1)) fault("INVSTATE");
@@ -404,6 +404,12 @@ void svc(int n)
 }
 
 
+static const char *rname(int i)          /* register name the way objdump prints it */
+{
+    static const char *n[16] = {"r0","r1","r2","r3","r4","r5","r6","r7",
+                                "r8","r9","r10","r11","r12","sp","lr","pc"};
+    return n[i & 15];
+}
 
 //disassembler: 
 
@@ -494,13 +500,12 @@ else if ((hw & 0xFFC0) == 0x4140) { //ADC
     sprintf(out, "adcs r%d, r%d", hw & 7, (hw >> 3) & 7);
     }
 else if ((hw & 0xF800) == 0xA000) {//ADR
-        uint32_t target = ((pc + 4) & ~3u) + (hw & 0xFF) * 4;
-        sprintf(out, "add r%d, pc, #%d; (0x%x)", (hw >> 8) & 7, (hw & 0xFF) * 4, target);
+    sprintf(out, "add r%d, pc, #%d", (hw >> 8) & 7, (hw & 0xFF) * 4);
     }
 else if ((hw & 0xFF00) == 0x4400) { //ADD(high registers)
     int rd = (hw & 7) | ((hw >> 4) & 8);
     int rm = (hw >> 3) & 0xF;
-    sprintf(out, "add r%d, r%d", rd, rm);
+    sprintf(out, "add %s, %s", rname(rd), rname(rm));
 }
 
 else if ((hw & 0xF800) == 0xA800) { //ADD rd, sp, imm
@@ -584,7 +589,7 @@ sprintf(out, "muls r%d, r%d", hw & 7, (hw >> 3) & 7);
     else if ((hw & 0xFF00) == 0x4500) { //CMP(high registers)
         int rn = (hw & 7) | ((hw >> 4) & 8);
         int rm = (hw >> 3) & 0xF;
-        sprintf(out, "cmp r%d, r%d", rn, rm);
+        sprintf(out, "cmp %s, %s", rname(rn), rname(rm));
     }
 
 
@@ -611,10 +616,8 @@ else if ((hw & 0xFFC0) == 0xBA00) {//REV
 else if ((hw & 0xF800) == 0x4800) {
     int rt = (hw >> 8) & 7;
     int imm = (hw & 0xFF) * 4;
-    uint32_t addr = ((pc + 4) & ~3u) + imm;
 
-    sprintf(out, "ldr r%d, [pc, #%d] ; 0x%08x",
-            rt, imm, addr);
+    sprintf(out, "ldr r%d, [pc, #%d]", rt, imm);
 }
 else if ((hw & 0xF800) == 0x6800) { //LDR
     int rt = hw & 7;
@@ -713,7 +716,7 @@ else if ((hw & 0xF800) == 0xC000) {
         }
     }
 
-    sprintf(out, "stm r%d!, {%s}", rn, regs);
+    sprintf(out, "stmia r%d!, {%s}", rn, regs);
 }
 
 /* LDM: Load Multiple */
@@ -733,7 +736,7 @@ else if ((hw & 0xF800) == 0xC800) {
         }
     }
 
-    sprintf(out, "ldm r%d!, {%s}", rn, regs);
+        sprintf(out, "ldmia r%d%s, {%s}", rn, (list & (1 << rn)) ? "" : "!", regs);
 }
 
 
@@ -783,28 +786,20 @@ else if ((hw & 0xFE00) == 0xB400 ||
         off -= 0x100; //-=?
 
     const char *names[] = {"eq", "ne", "cs", "cc", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le"};
-    sprintf(out, "b%s 0x%08x", names[cond], pc + 4 + off * 2);
+    sprintf(out, "b%s %x", names[cond], pc + 4 + off * 2);          /* EDIT 8: %x instead of 0x%08x */
 }
 else if ((hw & 0xF800) == 0xE000) {//B
     int32_t off = hw & 0x7FF;
     if (off & 0x400) off -= 0x800; //-=?
-    sprintf(out, "b 0x%08x", pc + 4 + off * 2);
+    sprintf(out, "b %x", pc + 4 + off * 2);                         /* EDIT 8 */
 }
 else if ((hw & 0xFF87)==0x4780){//BLX
-    sprintf(out, "blx r%d", (hw>>3)&0xF);
+    sprintf(out, "blx %s", rname((hw>>3)&0xF));                     /* EDIT 9: rname() */
 }
-//else if ((hw & 0xFF87)==0x4700){//BX
-//    sprintf(out, "bx r%d", (hw>>3)&0xF);
-//}
 else if ((hw & 0xFF87) == 0x4700) {//BX
     int rm = (hw >> 3) & 0xF;
 
-    if (rm == 14)
-        sprintf(out, "bx lr");
-    else if (rm == 15)
-        sprintf(out, "bx pc");
-    else
-        sprintf(out, "bx r%d", rm);
+    sprintf(out, "bx %s", rname(rm));                               /* EDIT 9: one line replaces the if/else chain */
 }
 
 
@@ -834,9 +829,8 @@ else if ((hw & 0xF800) == 0xF000 &&
     if (s)
         offset -= 0x02000000;
 
-    sprintf(out, "bl 0x%08x", pc + 4 + offset);
+    sprintf(out, "bl %x", pc + 4 + offset);                         /* EDIT 8 */
 }
-
 
     
 //SYSTEM
@@ -851,6 +845,58 @@ else {
 }
 //return 2;
 }
+
+
+
+
+
+
+
+
+void disassemble_program(void)
+{
+    uint32_t pc = text_start;
+
+    while (pc < text_end) {
+
+        uint32_t hw = read_mem(pc, 2);
+        uint32_t hw2 = 0;
+        int is_32bit = 0;
+
+        // Determine whether this instruction is 16 or 32 bits
+        if ((hw >> 11) >= 0x1D) {
+            is_32bit = 1;
+
+            // Make sure the second halfword is inside .text
+            if (pc + 4 > text_end) {
+                fprintf(stderr, "Incomplete 32-bit instruction at %08x\n", pc);
+                break;
+            }
+
+            hw2 = read_mem(pc + 2, 2);
+        }
+
+        // Ask Person A's function to decode the instruction
+        char out[256];
+        disasm(pc, hw, hw2, out);
+
+        // Print address, encoding, and decoded instruction
+        if (is_32bit) {
+            printf("%08x: %04x %04x    %s\n", pc, hw, hw2, out);
+        }
+        else {
+            printf("%08x: %04x         %s\n", pc, hw, out);
+        }
+
+        // Move to the next instruction
+        pc += is_32bit ? 4 : 2;
+    }
+}
+
+
+
+
+
 
 
 
@@ -1032,6 +1078,7 @@ void step(void)
             next = result & ~1u;
         else
             r[rd] = result;
+            if (rd == 13) r[13] &= ~3u;  /* sp is always a multiple of 4 */
     }
 
     else if ((hw & 0xF800) == 0xA000) {       /* ADR Rd, label */
@@ -1342,8 +1389,57 @@ void step(void)
         int rm = (hw >> 3) & 0x0F;
 
         r[rd] = r[rm];
+        if (rd == 13) r[13] &= ~3u;      /* sp is always a multiple of 4 */
 }
     
+
+
+
+    else if ((hw & 0xF800) == 0x6000) {           /* STR Rt, [Rn, #imm5*4] */
+        int rt = hw & 7;
+        int rn = (hw >> 3) & 7;
+        uint32_t imm = ((hw >> 6) & 0x1F) << 2;
+
+        write_mem(r[rn] + imm, r[rt], 4);
+    }
+
+    else if ((hw & 0xF800) == 0x6800) {           /* LDR Rt, [Rn, #imm5*4] */
+        int rt = hw & 7;
+        int rn = (hw >> 3) & 7;
+        uint32_t imm = ((hw >> 6) & 0x1F) << 2;
+
+        r[rt] = read_mem(r[rn] + imm, 4);
+    }
+
+    else if ((hw & 0xFE00) == 0x5000) {           /* STR Rt, [Rn, Rm] */
+        int rt = hw & 7;
+        int rn = (hw >> 3) & 7;
+        int rm = (hw >> 6) & 7;
+
+        write_mem(r[rn] + r[rm], r[rt], 4);
+    }
+
+    else if ((hw & 0xFE00) == 0x5800) {           /* LDR Rt, [Rn, Rm] */
+        int rt = hw & 7;
+        int rn = (hw >> 3) & 7;
+        int rm = (hw >> 6) & 7;
+
+        r[rt] = read_mem(r[rn] + r[rm], 4);
+    }
+
+    else if ((hw & 0xF800) == 0x9000) {           /* STR Rt, [SP, #imm8*4] */
+        int rt = (hw >> 8) & 7;
+        uint32_t imm = (hw & 0xFF) << 2;
+
+        write_mem(r[13] + imm, r[rt], 4);
+    }
+
+    else if ((hw & 0xF800) == 0x9800) {           /* LDR Rt, [SP, #imm8*4] */
+        int rt = (hw >> 8) & 7;
+        uint32_t imm = (hw & 0xFF) << 2;
+
+        r[rt] = read_mem(r[13] + imm, 4);
+    }
     
     
     else {
@@ -1353,6 +1449,16 @@ void step(void)
     r[15] = next;
     instret++;
     cycles++;
+
+
+
+
+
+
+
+
+
+
 
     /* TODO: write a trace line here when --trace is given (section 6) */
 
@@ -1489,7 +1595,7 @@ if (program_path == NULL) {
 
 
 if (disasm_mode) {
-    //disassemble_program();
+    disassemble_program();
 
     if (trace_file != NULL) {
         fclose(trace_file);
