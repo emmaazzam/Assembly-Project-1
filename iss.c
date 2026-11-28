@@ -9,12 +9,12 @@
 #define ROM_SIZE  (1u << 20)              /* 1 MB   */
 #define RAM_BASE  0x20000000u
 #define RAM_SIZE  (256u << 10)            /* 256 KB */
-#define MAX_INSTR 100000000ull
 
 uint8_t  rom[ROM_SIZE], ram[RAM_SIZE];
 uint32_t r[16];                    /* r[13] = sp, r[14] = lr, r[15] = pc */
 int      N, Z, C, V;               /* the APSR flags */
 uint64_t instret;
+uint64_t max_instr = 100000000;
 
 uint64_t cycles;
 uint32_t rand_state = 2463534242u;
@@ -1318,6 +1318,11 @@ void step(void)
             set_nz(result);
             break;
 
+        case 15:
+            r[rd] = ~r[rm];
+            set_nz(r[rd]);
+            break;
+
 
 
 
@@ -1376,6 +1381,17 @@ void step(void)
 
     next = r[rm] & ~1u;
 }
+
+    else if ((hw & 0xFF87) == 0x4780) {
+        int rm = (hw >> 3) & 15;
+        uint32_t target = r[rm];
+        if (rm == 15)
+            target = pc + 4;
+        if ((target & 1) == 0)
+            fault("INVSTATE");
+        r[14] = (pc + 2) | 1;
+        next = target & ~1u;
+    }
 
 
 
@@ -1442,6 +1458,70 @@ void step(void)
     }
     
     
+    else if ((hw & 0xFFC0) == 0xB240) {
+        int rd = hw & 7;
+        int rm = (hw >> 3) & 7;
+        uint32_t v = r[rm] & 0xFF;
+        if (v & 0x80)
+            v = v | 0xFFFFFF00;
+        r[rd] = v;
+    }
+    else if ((hw & 0xFFC0) == 0xB200) {
+        int rd = hw & 7;
+        int rm = (hw >> 3) & 7;
+        uint32_t v = r[rm] & 0xFFFF;
+        if (v & 0x8000)
+            v = v | 0xFFFF0000;
+        r[rd] = v;
+    }
+    else if ((hw & 0xFFC0) == 0xB2C0) {
+        int rd = hw & 7;
+        int rm = (hw >> 3) & 7;
+        r[rd] = r[rm] & 0xFF;
+    }
+    else if ((hw & 0xFFC0) == 0xB280) {
+        int rd = hw & 7;
+        int rm = (hw >> 3) & 7;
+        r[rd] = r[rm] & 0xFFFF;
+    }
+    else if ((hw & 0xFFC0) == 0xBA00) {
+        int rd = hw & 7;
+        int rm = (hw >> 3) & 7;
+        uint32_t v = r[rm];
+        r[rd] = (v >> 24) | ((v >> 8) & 0xFF00) | ((v << 8) & 0xFF0000) | (v << 24);
+    }
+    else if (hw == 0xBF00) {
+    }
+    else if ((hw & 0xF800) == 0xC800) {
+        int rn = (hw >> 8) & 7;
+        int list = hw & 0xFF;
+        uint32_t addr = r[rn];
+        uint32_t vals[8];
+        for (int i = 0; i < 8; i++) {
+            if (list & (1 << i)) {
+                vals[i] = read_mem(addr, 4);
+                addr = addr + 4;
+            }
+        }
+        for (int i = 0; i < 8; i++) {
+            if (list & (1 << i))
+                r[i] = vals[i];
+        }
+        if ((list & (1 << rn)) == 0)
+            r[rn] = addr;
+    }
+    else if ((hw & 0xF800) == 0xC000) {
+        int rn = (hw >> 8) & 7;
+        int list = hw & 0xFF;
+        uint32_t addr = r[rn];
+        for (int i = 0; i < 8; i++) {
+            if (list & (1 << i)) {
+                write_mem(addr, r[i], 4);
+                addr = addr + 4;
+            }
+        }
+        r[rn] = addr;
+    }
     else {
         fault("UNDEFINED");
     }
@@ -1573,6 +1653,16 @@ while (i < argc) {
         i += 2;
     }
 
+    else if (strcmp(argv[i], "--max-instr") == 0 && i + 1 < argc) {
+        max_instr = strtoull(argv[i + 1], NULL, 10);
+        i += 2;
+    }
+
+    else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
+        rand_state = (uint32_t)strtoul(argv[i + 1], NULL, 10);
+        i += 2;
+    }
+
     else {
         if (program_path != NULL) {
             fprintf(stderr, "Too many program filenames\n");
@@ -1606,7 +1696,7 @@ if (disasm_mode) {
 
     reset();
     for (;;) {
-        if (instret >= MAX_INSTR) {
+        if (instret >= max_instr) {
             fprintf(stderr, "LIMIT at pc=0x%08x\n", r[15]);
             exit(254);
         }
