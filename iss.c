@@ -893,24 +893,6 @@ void disassemble_program(void)
     }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 /* Execute one instruction. r[15] holds the address of the current
    instruction; an instruction that reads pc must see r[15] + 4. */
 void step(void)
@@ -980,6 +962,85 @@ void step(void)
 
         r[rt] = read_mem(address, 4);
     }
+    else if ((hw & 0xF800) == 0x7800) {//LDRB immediate-offset
+        int rt = hw & 7;
+        int rn = (hw >> 3) & 7;
+        int imm = (hw >> 6) & 0x1F;
+        uint32_t address = r[rn] +imm;
+        r[rt]= read_mem(address, 1);
+        }
+    else if ((hw & 0xFE00) == 0x5C00) {//LDRB register-offset
+        int rt = hw & 7;
+        int rn = (hw >> 3) & 7;
+        int rm = (hw >> 6) & 7;
+        uint32_t address = r[rn] +r[rm];
+        r[rt]= read_mem(address, 1);
+        }
+/* LDRH immediate-offset */
+else if ((hw & 0xF800) == 0x8800) {
+    int rt = hw & 7;
+    int rn = (hw >> 3) & 7;
+    int imm = ((hw >> 6) & 0x1F) * 2;
+    uint32_t address = r[rn] +imm;
+    r[rt]= read_mem(address, 2);
+}
+else if ((hw & 0xFE00) == 0x5A00){//LDRH register-offset
+    int rt = hw & 7;
+    int rn = (hw >> 3) & 7;
+    int rm = (hw >> 6) & 7;
+    uint32_t address = r[rn] +r[rm];
+    r[rt]= read_mem(address, 2);
+}
+else if ((hw & 0xFE00) == 0x5600){//LDRSB register-offset
+    int rt = hw & 7;
+    int rn = (hw >> 3) & 7;
+    int rm = (hw >> 6) & 7;
+    uint32_t address = r[rn] +r[rm];
+    int8_t result8= read_mem(address, 1);
+    int32_t result32=result8;
+    r[rt]= result32; //or r[rt] = (int32_t)(int8_t)read_mem(address, 1);
+    
+}
+else if ((hw & 0xFE00) == 0x5E00){//LDRSH register-offset
+    int rt = hw & 7;
+    int rn = (hw >> 3) & 7;
+    int rm = (hw >> 6) & 7;
+    uint32_t address = r[rn] +r[rm];
+    int16_t result16= read_mem(address, 2);
+    int32_t result32=result16;
+    r[rt]= result32;
+}
+else if ((hw & 0xFE00) == 0x5400) {//STRB register-offset
+    int rt =hw & 7;
+    int rn=(hw >> 3) & 7;
+    int rm=(hw >> 6) & 7;
+    uint32_t address = r[rn] +r[rm];
+    write_mem(address,r[rt], 1);
+    }
+else if ((hw & 0xF800) == 0x7000) {//STRB immediate-offset
+int rt =hw & 7;
+int rn=(hw >> 3) & 7;
+int imm=(hw >> 6) & 0x1F;
+uint32_t address = r[rn] +imm;
+write_mem(address,r[rt], 1);
+}
+/* STRH immediate-offset */
+else if ((hw & 0xF800) == 0x8000) {
+    int rt = hw & 7;
+    int rn = (hw >> 3) & 7;
+    int imm = ((hw >> 6) & 0x1F) * 2;
+    uint32_t address = r[rn] +imm;
+    write_mem(address,r[rt], 2);
+    
+}
+
+else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
+    int rt = hw & 7;
+    int rn = (hw >> 3) & 7;
+    int rm = (hw >> 6) &7;
+    uint32_t address = r[rn] +r[rm];
+    write_mem(address,r[rt],2);
+              }
 
     else if ((hw & 0xF800) == 0x2000) {           /* MOVS Rd, #imm8 */
         int rd = (hw >> 8) & 7;
