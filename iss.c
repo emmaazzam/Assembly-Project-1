@@ -1591,16 +1591,6 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
     instret++;
     cycles++;
 
-
-
-
-
-
-
-
-
-
-
     /* TODO: write a trace line here when --trace is given (section 6) */
 
 
@@ -1631,10 +1621,6 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
     }
 
     }
-
-
-
-
 
     //Sort he writes by address. If there are any that is
     for (int i = 0; i < mem_write_count - 1; i++) {
