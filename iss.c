@@ -14,6 +14,7 @@ uint8_t  rom[ROM_SIZE], ram[RAM_SIZE];
 uint32_t r[16];                    /* r[13] = sp, r[14] = lr, r[15] = pc */
 int      N, Z, C, V;               /* the APSR flags */
 uint64_t instret;
+// MY PART: the instruction limit. The program stops after this many instructions (--max-instr can change it).
 uint64_t max_instr = 100000000;
 
 uint64_t cycles;
@@ -30,13 +31,16 @@ int exit_requested = 0; //Variables in order to add exit to trace
 int exit_status = 0;
 
 
+// MY PART: a box that remembers one memory write (address, value, size) so the trace can print it.
 typedef struct {    //Struct in order to store memory writes so that we can include them in trace
     uint32_t address;
     uint32_t value;
     int size;
 } MemWrite;
 
+// room for up to 32 memory writes in one instruction
 MemWrite mem_writes[32];
+// how many memory writes are saved so far
 int mem_write_count = 0;
 int suppress_mem_trace = 0;
 
@@ -77,14 +81,17 @@ void write_mem(uint32_t addr, uint32_t v, int size)
 
 
 
+    // MY PART: save this memory write so the trace can show it later (only when tracing, and not for READ)
     if (trace_on && trace_file != NULL &&       //Store memory write info in struct to use later in trace
         !suppress_mem_trace &&
         mem_write_count < 32) {
 
+        // save the address, the value and the size in the next free box
         mem_writes[mem_write_count].address = addr;
         mem_writes[mem_write_count].value = v;
         mem_writes[mem_write_count].size = size;
 
+        // move to the next free box
         mem_write_count++;
     }
 
@@ -220,19 +227,23 @@ void svc(int n)
         break;
     }
 
+    // MY PART: GETINT - read a number that the user types, answer goes in r0
     case 0x15: {                                                        /* GETINT */
         int c = in_get();
 
+        // skip the spaces
         while (is_space(c))
             c = in_get();
 
         int sign = 0;
 
+        // remember a + or - sign
         if (c == '-' || c == '+') {
             sign = c;
             c = in_get();
         }
 
+        // no digits: put the characters back and return 0
         if (c < '0' || c > '9') {
             in_unget(c);
 
@@ -242,6 +253,7 @@ void svc(int n)
             r[0] = 0;
         }
         else {
+            // digits: build the number one digit at a time
             uint32_t v = 0;
 
             while (c >= '0' && c <= '9') {
@@ -249,11 +261,14 @@ void svc(int n)
                 c = in_get();
             }
 
+            // put back the first character that is not a digit
             in_unget(c);
 
+            // a minus sign makes the number negative
             if (sign == '-')
                 v = 0 - v;
 
+            // the answer goes in r0
             r[0] = v;
         }
 
@@ -346,12 +361,16 @@ void svc(int n)
         break;
     }
 
+    // MY PART: DUMP_REGS - print all the registers and the flags (for debugging)
     case 0x40:                                                           /* DUMP_REGS */
+        // print the normal output first so everything comes out in the right order
         fflush(stdout);
 
+        // print r0 to r12
         for (int i = 0; i <= 12; i++)
             fprintf(stderr, "r%d=%08x ", i, r[i]);
 
+        // print sp, lr, pc and the flags NZCV
         fprintf(stderr,
                 "sp=%08x lr=%08x pc=%08x NZCV=%d%d%d%d\n",
                 r[13], r[14], r[15], N, Z, C, V);
@@ -1379,6 +1398,7 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
             set_nz(result);
             break;
 
+        // MY PART: MVN - flip all the bits, then set the N and Z flags
         case 15:
             r[rd] = ~r[rm];
             set_nz(r[rd]);
@@ -1443,14 +1463,20 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
     next = r[rm] & ~1u;
 }
 
+    // MY PART: BLX - call the function whose address is in a register
     else if ((hw & 0xFF87) == 0x4780) {
         int rm = (hw >> 3) & 15;
+        // read the target address first
         uint32_t target = r[rm];
+        // reading pc gives pc + 4
         if (rm == 15)
             target = pc + 4;
+        // the address must be odd (Thumb), otherwise INVSTATE
         if ((target & 1) == 0)
             fault("INVSTATE");
+        // save the return address in lr (the next instruction, with bit 0 set)
         r[14] = (pc + 2) | 1;
+        // jump to the function
         next = target & ~1u;
     }
 
@@ -1519,14 +1545,18 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
     }
     
     
+    // MY PART: SXTB - keep the low byte and copy its sign bit up
     else if ((hw & 0xFFC0) == 0xB240) {
+        // get the two registers: rd = last 3 bits, rm = the next 3 bits
         int rd = hw & 7;
         int rm = (hw >> 3) & 7;
         uint32_t v = r[rm] & 0xFF;
+        // if the byte is negative, fill the top with 1s
         if (v & 0x80)
             v = v | 0xFFFFFF00;
         r[rd] = v;
     }
+    // MY PART: SXTH - keep the low 16 bits and copy their sign bit up
     else if ((hw & 0xFFC0) == 0xB200) {
         int rd = hw & 7;
         int rm = (hw >> 3) & 7;
@@ -1535,52 +1565,64 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
             v = v | 0xFFFF0000;
         r[rd] = v;
     }
+    // MY PART: UXTB - keep the low byte, the top becomes 0
     else if ((hw & 0xFFC0) == 0xB2C0) {
         int rd = hw & 7;
         int rm = (hw >> 3) & 7;
         r[rd] = r[rm] & 0xFF;
     }
+    // MY PART: UXTH - keep the low 16 bits, the top becomes 0
     else if ((hw & 0xFFC0) == 0xB280) {
         int rd = hw & 7;
         int rm = (hw >> 3) & 7;
         r[rd] = r[rm] & 0xFFFF;
     }
+    // MY PART: REV - reverse the order of the 4 bytes
     else if ((hw & 0xFFC0) == 0xBA00) {
         int rd = hw & 7;
         int rm = (hw >> 3) & 7;
         uint32_t v = r[rm];
         r[rd] = (v >> 24) | ((v >> 8) & 0xFF00) | ((v << 8) & 0xFF0000) | (v << 24);
     }
+    // MY PART: NOP - do nothing
     else if (hw == 0xBF00) {
     }
+    // MY PART: LDM - load many registers from memory
     else if ((hw & 0xF800) == 0xC800) {
+        // the base register (start address) and the list of registers
         int rn = (hw >> 8) & 7;
         int list = hw & 0xFF;
         uint32_t addr = r[rn];
         uint32_t vals[8];
+        // first read all the words (a bad address faults here, before any register changes)
         for (int i = 0; i < 8; i++) {
             if (list & (1 << i)) {
                 vals[i] = read_mem(addr, 4);
                 addr = addr + 4;
             }
         }
+        // then put the words into the registers
         for (int i = 0; i < 8; i++) {
             if (list & (1 << i))
                 r[i] = vals[i];
         }
+        // update the base register, unless the base is in the list
         if ((list & (1 << rn)) == 0)
             r[rn] = addr;
     }
+    // MY PART: STM - store many registers to memory
     else if ((hw & 0xF800) == 0xC000) {
         int rn = (hw >> 8) & 7;
         int list = hw & 0xFF;
         uint32_t addr = r[rn];
+        // store each register in the list, one word after another
         for (int i = 0; i < 8; i++) {
             if (list & (1 << i)) {
                 write_mem(addr, r[i], 4);
                 addr = addr + 4;
             }
         }
+        // always update the base register
         r[rn] = addr;
     }
     else {
@@ -1622,10 +1664,12 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
 
     }
 
+    // MY PART: sort the saved memory writes, smallest address first
     //Sort he writes by address. If there are any that is
     for (int i = 0; i < mem_write_count - 1; i++) {
     for (int j = i + 1; j < mem_write_count; j++) {
 
+        // if the first one has a bigger address, swap them
         if (mem_writes[i].address > mem_writes[j].address) {
             MemWrite temp = mem_writes[i];
             mem_writes[i] = mem_writes[j];
@@ -1633,19 +1677,23 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
         }
     }
 }
+    // MY PART: print each saved memory write as [address]=value
     //Print them
 for (int i = 0; i < mem_write_count; i++) {
 
+    // a word: 8 hex digits
     if (mem_writes[i].size == 4) {
         fprintf(trace_file, "[%08x]=%08x ",
                 mem_writes[i].address,
                 mem_writes[i].value);
     }
+    // a halfword: 4 hex digits
     else if (mem_writes[i].size == 2) {
         fprintf(trace_file, "[%08x]=%04x ",
                 mem_writes[i].address,
                 mem_writes[i].value & 0xFFFF);
     }
+    // a byte: 2 hex digits
     else if (mem_writes[i].size == 1) {
         fprintf(trace_file, "[%08x]=%02x ",
                 mem_writes[i].address,
@@ -1676,13 +1724,16 @@ int main(int argc, char **argv)
 
     int i = 1;
 
+// MY PART: read every word the user typed after ./iss
 while (i < argc) {
 
+    // --disasm: only print the instructions, do not run them
     if (strcmp(argv[i], "--disasm") == 0) {
         disasm_mode = 1;
         i++;
     }
 
+    // --trace FILE: open the file and turn tracing on
     else if (strcmp(argv[i], "--trace") == 0) {
         if (i + 1 >= argc) {
             fprintf(stderr, "Missing trace filename\n");
@@ -1700,16 +1751,19 @@ while (i < argc) {
         i += 2;
     }
 
+    // --max-instr N: change the instruction limit
     else if (strcmp(argv[i], "--max-instr") == 0 && i + 1 < argc) {
         max_instr = strtoull(argv[i + 1], NULL, 10);
         i += 2;
     }
 
+    // --seed N: change where the random numbers start
     else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
         rand_state = (uint32_t)strtoul(argv[i + 1], NULL, 10);
         i += 2;
     }
 
+    // anything else is the program file name (only one is allowed)
     else {
         if (program_path != NULL) {
             fprintf(stderr, "Too many program filenames\n");
@@ -1721,16 +1775,19 @@ while (i < argc) {
     }
 }
 
+// no program file was given: print an error
 if (program_path == NULL) {
     fprintf(stderr, "Missing program filename\n");
     return 2;
 }
 
 
+    // load the program into memory
     load_dump(program_path);
 
 
 
+// --disasm: print the instructions and stop
 if (disasm_mode) {
     disassemble_program();
 
@@ -1743,6 +1800,7 @@ if (disasm_mode) {
 
     reset();
     for (;;) {
+        // MY PART: stop when the instruction limit is reached (exit 254)
         if (instret >= max_instr) {
             fprintf(stderr, "LIMIT at pc=0x%08x\n", r[15]);
             exit(254);
