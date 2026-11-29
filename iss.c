@@ -1079,12 +1079,73 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
     if (amount == 0) {
         r[rd] = value;
     } else {
-        C = (value >> (32 - amount)) & 1;
+        C = (value >> (32 - amount)) & 1;       
         r[rd] = value << amount;
     }
 
     set_nz(r[rd]);
 }
+
+
+
+
+else if ((hw & 0xF800) == 0x0800) {       /* LSRS (immediate) */
+    int rd = hw & 7;
+    int rm = (hw >> 3) & 7;
+    int amount = (hw >> 6) & 0x1F;
+
+    uint32_t value = r[rm];
+
+    if (amount == 0) {              //Immediate = 0 actually means shift by 32
+        C = (value >> 31) & 1;      //So C = the left most bit
+        r[rd] = 0;                  //Result = 0 so destination = 0
+    }
+    else {
+        C = (value >> (amount - 1)) & 1;    //Amount - 1 because bit numbering starts at 0. 
+        r[rd] = value >> amount;
+    }
+
+    set_nz(r[rd]);
+}
+
+
+
+else if ((hw & 0xF800) == 0x1000) {       /* ASRS (immediate) */
+    int rd = hw & 7;
+    int rm = (hw >> 3) & 7;
+    int amount = (hw >> 6) & 0x1F;
+
+    uint32_t value = r[rm];
+    uint32_t result;
+
+    if (amount == 0) {
+        C = (value >> 31) & 1;
+
+        if (value & 0x80000000u) {
+            result = 0xFFFFFFFFu;
+        }
+        else {
+            result = 0;
+        }
+    }
+    else {
+        C = (value >> (amount - 1)) & 1;
+        result = value >> amount;
+
+        if (value & 0x80000000u) {
+            uint32_t mask = 0xFFFFFFFFu << (32 - amount);
+            result = result | mask;
+        }
+    }
+
+    r[rd] = result;
+    set_nz(result);
+}
+
+
+
+
+
 
     else if ((hw & 0xF800) == 0x2800) {  /* CMP (immediate) */
         int rn = (hw >> 8) & 7;
@@ -1097,6 +1158,25 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
         C = (a >= b);
         V = (((a ^ b) & (a ^ result)) >> 31) & 1;
     }
+
+
+
+    else if ((hw & 0xFF00) == 0x4500) {       /* CMP (high registers) */
+    int rd = (hw & 0x07) | ((hw >> 4) & 0x08);
+    int rm = (hw >> 3) & 0x0F;
+
+    uint32_t a = r[rd];
+    uint32_t b = r[rm];
+    uint32_t result = a - b;
+
+    set_nz(result);
+    C = (a >= b);
+
+    V = (((a ^ b) & (a ^ result)) >> 31) & 1;
+}
+
+
+
 
 
 
@@ -1271,7 +1351,7 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
     }
 
 
-
+/////////////////////////////////////////////
 
 
         else if ((hw & 0xFC00) == 0x4000) {           /* Data-processing register */
@@ -1295,6 +1375,132 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
             r[rd] = result;
             set_nz(result);
             break;
+
+
+
+
+
+        case 2: {                                  /* LSLS (register) */
+
+        uint32_t amount = b & 0xFF;
+
+        if (amount == 0) {
+            result = a;
+            // C remains unchanged
+        }
+
+        else if (amount < 32) {
+            C = (a >> (32 - amount)) & 1;
+            result = a << amount;
+        }
+
+        else if (amount == 32) {
+            C = a & 1;
+            result = 0;
+        }
+
+        else {
+            C = 0;
+            result = 0;
+        }
+
+        r[rd] = result;
+        set_nz(result);
+
+        break;
+    }
+
+
+    case 3: {                                  /* LSRS (register) */
+        uint32_t amount = b & 0xFF;
+
+        if (amount == 0) {
+            result = a;
+            // C remains unchanged
+        }
+
+        else if (amount < 32) {
+            C = (a >> (amount - 1)) & 1;
+            result = a >> amount;
+        }
+
+        else if (amount == 32) {
+            C = (a >> 31) & 1;
+            result = 0;
+        }
+
+        else {
+            C = 0;
+            result = 0;
+        }
+
+        r[rd] = result;
+        set_nz(result);
+        break;
+}
+
+
+case 4: {                                  /* ASRS (register) */
+    uint32_t amount = b & 0xFF;
+
+    if (amount == 0) {
+        result = a;
+        // C remains unchanged
+    }
+    
+    else if (amount < 32) {
+        C = (a >> (amount - 1)) & 1;
+        result = a >> amount;
+
+        if (a & 0x80000000u) {
+            uint32_t mask = 0xFFFFFFFFu << (32 - amount);
+            result = result | mask;
+        }
+    }
+
+    else {
+        C = (a >> 31) & 1;
+
+        if (a & 0x80000000u) {
+            result = 0xFFFFFFFFu;
+        }
+        else {
+            result = 0;
+        }
+    }
+
+    r[rd] = result;
+    set_nz(result);
+    break;
+}
+
+
+case 7: {                                  /* RORS (register) */
+    uint32_t amount = b & 0xFF;
+
+    if (amount == 0) {
+        result = a;
+        // C remains unchanged
+    }
+    else {
+        uint32_t rotate = amount % 32;
+
+        if (rotate == 0) {
+            result = a;
+            C = (a >> 31) & 1;
+        }
+        else {
+            result = (a >> rotate) | (a << (32 - rotate));
+            C = (result >> 31) & 1;
+        }
+    }
+
+    r[rd] = result;
+    set_nz(result);
+    break;
+}
+
+
 
         case 5: {                                  /* ADCS */
             uint32_t carry = C;
@@ -1487,12 +1693,32 @@ else if ((hw & 0xFE00) == 0x5200){//STRH register-offset
     }
     /* TODO: the other instructions in section 4 of the handout */
    
-    else if ((hw & 0xFF00) == 0x4600) {             /*  MOV (high-register form) */
-        int rd = (hw & 0x07) | ((hw >> 4) & 0x08);
-        int rm = (hw >> 3) & 0x0F;
 
-        r[rd] = r[rm];
-        if (rd == 13) r[13] &= ~3u;      /* sp is always a multiple of 4 */
+
+
+else if ((hw & 0xFF00) == 0x4600) {       /* MOV (high registers) */
+    int rd = (hw & 0x07) | ((hw >> 4) & 0x08);
+    int rm = (hw >> 3) & 0x0F;
+
+    uint32_t value;
+
+    if (rm == 15) {
+        value = pc + 4;
+    }
+    else {
+        value = r[rm];
+    }
+
+    if (rd == 15) {
+        next = value & ~1u;
+    }
+    else {
+        r[rd] = value;
+
+        if (rd == 13) {
+            r[13] &= ~3u;
+        }
+    }
 }
     
 
