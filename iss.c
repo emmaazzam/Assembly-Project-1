@@ -16,6 +16,8 @@ int      N, Z, C, V;               /* the APSR flags */
 uint64_t instret;
 // MY PART: the instruction limit. The program stops after this many instructions (--max-instr can change it).
 uint64_t max_instr = 100000000;
+// MY PART: which timing CYCLES uses. 0 = m0 (default), 1 = m0plus (--cpu can change it).
+int cpu_m0plus = 0;
 
 uint64_t cycles;
 uint32_t rand_state = 2463534242u;
@@ -1989,6 +1991,21 @@ while (i < argc) {
         i += 2;
     }
 
+    // --cpu m0 or --cpu m0plus: choose the timing for CYCLES
+    else if (strcmp(argv[i], "--cpu") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i + 1], "m0plus") == 0) {
+            cpu_m0plus = 1;
+        }
+        else if (strcmp(argv[i + 1], "m0") == 0) {
+            cpu_m0plus = 0;
+        }
+        else {
+            fprintf(stderr, "Unknown cpu %s\n", argv[i + 1]);
+            return 2;
+        }
+        i += 2;
+    }
+
     // anything else is the program file name (only one is allowed)
     else {
         if (program_path != NULL) {
@@ -2031,6 +2048,101 @@ if (disasm_mode) {
             fprintf(stderr, "LIMIT at pc=0x%08x\n", r[15]);
             exit(254);
         }
+
+        // MY PART: CYCLES - look at the instruction before it runs
+        uint32_t start_pc = r[15];
+        uint32_t hw = read_mem(start_pc, 2);
+        uint32_t hw2 = 0;
+        int data = 0;      // how many memory reads and writes it does
+        int branch = 0;    // 1 if it always jumps
+        int is_bl = 0;     // 1 if it is BL
+        int is_cond = 0;   // 1 if it is a conditional branch
+
+        if ((hw >> 11) >= 0x1D) {
+            hw2 = read_mem(start_pc + 2, 2);
+            if ((hw & 0xF800) == 0xF000 && (hw2 & 0xD000) == 0xD000) {
+                branch = 1;
+                is_bl = 1;
+            }
+        }
+        // LDR and STR: one memory access
+        else if ((hw & 0xF800) == 0x4800 || (hw & 0xF000) == 0x5000 ||
+                 (hw & 0xF000) == 0x6000 || (hw & 0xF000) == 0x7000 ||
+                 (hw & 0xF000) == 0x8000 || (hw & 0xF000) == 0x9000) {
+            data = 1;
+        }
+        // PUSH: one access for each register (bit 8 is lr)
+        else if ((hw & 0xFE00) == 0xB400) {
+            for (int b = 0; b < 9; b++) {
+                if (hw & (1 << b))
+                    data++;
+            }
+        }
+        // POP: one access for each register (bit 8 is pc, which is a jump)
+        else if ((hw & 0xFE00) == 0xBC00) {
+            for (int b = 0; b < 9; b++) {
+                if (hw & (1 << b))
+                    data++;
+            }
+            if (hw & 0x100)
+                branch = 1;
+        }
+        // LDM and STM: one access for each register
+        else if ((hw & 0xF000) == 0xC000) {
+            for (int b = 0; b < 8; b++) {
+                if (hw & (1 << b))
+                    data++;
+            }
+        }
+        // B: always jumps
+        else if ((hw & 0xF800) == 0xE000) {
+            branch = 1;
+        }
+        // conditional B: decide after it runs
+        else if ((hw & 0xF000) == 0xD000 && ((hw >> 8) & 0xF) < 14) {
+            is_cond = 1;
+        }
+        // BX and BLX: always jump
+        else if ((hw & 0xFF07) == 0x4700) {
+            branch = 1;
+        }
+        // ADD or MOV with pc as the destination: a jump
+        else if ((hw & 0xFF00) == 0x4400 || (hw & 0xFF00) == 0x4600) {
+            int rd = (hw & 7) | ((hw >> 4) & 8);
+            if (rd == 15)
+                branch = 1;
+        }
+
         step();
+
+        // a conditional branch does not change the flags, so check them now
+        if (is_cond) {
+            int cond = (hw >> 8) & 0xF;
+            if (cond == 0 && Z) branch = 1;
+            if (cond == 1 && !Z) branch = 1;
+            if (cond == 2 && C) branch = 1;
+            if (cond == 3 && !C) branch = 1;
+            if (cond == 4 && N) branch = 1;
+            if (cond == 5 && !N) branch = 1;
+            if (cond == 6 && V) branch = 1;
+            if (cond == 7 && !V) branch = 1;
+            if (cond == 8 && C && !Z) branch = 1;
+            if (cond == 9 && (!C || Z)) branch = 1;
+            if (cond == 10 && N == V) branch = 1;
+            if (cond == 11 && N != V) branch = 1;
+            if (cond == 12 && !Z && N == V) branch = 1;
+            if (cond == 13 && (Z || N != V)) branch = 1;
+        }
+
+        // step() already added 1 cycle, now add the rest
+        cycles = cycles + data;
+        if (branch) {
+            if (cpu_m0plus)
+                cycles = cycles + 1;
+            else
+                cycles = cycles + 2;
+        }
+        if (is_bl)
+            cycles = cycles + 1;
     }
 }
