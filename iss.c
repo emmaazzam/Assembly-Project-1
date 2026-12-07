@@ -903,7 +903,7 @@ void disassemble_program(void)
 
         // Print address, encoding, and decoded instruction
         if (is_32bit) {
-            printf("%08x: %04x %04x    %s\n", pc, hw, hw2, out);
+            printf("%08x: %04x%04x    %s\n", pc, hw, hw2, out);
         }
         else {
             printf("%08x: %04x         %s\n", pc, hw, out);
@@ -935,7 +935,10 @@ void step(void)
 
 
     if ((hw >> 11) >= 0x1D) {             /* 32-bit instruction */
+        r[15] = pc + 2;
         hw2 = read_mem(pc + 2, 2);
+        r[15] = pc;
+
         is_32bit = 1;
         next = pc + 4;
 
@@ -2059,12 +2062,15 @@ if (disasm_mode) {
         int is_cond = 0;   // 1 if it is a conditional branch
 
         if ((hw >> 11) >= 0x1D) {
+            r[15] = start_pc + 2;
             hw2 = read_mem(start_pc + 2, 2);
+            r[15] = start_pc;
+
             if ((hw & 0xF800) == 0xF000 && (hw2 & 0xD000) == 0xD000) {
                 branch = 1;
                 is_bl = 1;
-            }
-        }
+    }
+}
         // LDR and STR: one memory access
         else if ((hw & 0xF800) == 0x4800 || (hw & 0xF000) == 0x5000 ||
                  (hw & 0xF000) == 0x6000 || (hw & 0xF000) == 0x7000 ||
