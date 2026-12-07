@@ -1,0 +1,9 @@
+Hex dump of section '.vectors':
+  0x00000000 00000420 00010000                   ... ....
+
+
+Hex dump of section '.text':
+  0x00000100 0020                                . 
+
+readelf: Warning: Section '.data' was not dumped because it does not exist
+readelf: Warning: Section '.rodata' was not dumped because it does not exist
