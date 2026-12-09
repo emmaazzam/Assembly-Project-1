@@ -1,0 +1,9 @@
+Hex dump of section '.text':
+  0x00000000 02a30133 98477046 13df00df 7047c046 ...3.GpF....pG.F
+
+Section '.data' has no data to dump.
+
+Hex dump of section '.vectors':
+  0x00000000 00000420 01000000                   ... ....
+
+readelf: Warning: Section '.rodata' was not dumped because it does not exist

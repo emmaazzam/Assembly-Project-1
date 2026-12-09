@@ -164,9 +164,6 @@ void reset(void)
 
 void set_nz(uint32_t x) { N = x >> 31; Z = (x == 0); }
 
-
-
-
 int pushed[8];
 int npushed = 0;
 
@@ -192,10 +189,6 @@ int is_space(int c)
     return c == ' ' || c == '\t' || c == '\n' ||
            c == '\r' || c == '\v' || c == '\f';
 }
-
-
-
-
 
 
 void svc(int n)
@@ -415,11 +408,6 @@ void svc(int n)
         trace_on = 0;
         break;
    
-   
-   
-   
-   
-   
     default:   fault("UNDEFINED");
     }
 }
@@ -435,11 +423,6 @@ static const char *rname(int i)          /* register name the way objdump prints
 //disassembler: 
 
 void disasm(uint32_t pc, uint32_t hw, uint32_t hw2, char *out){
-//    if ((hw& 0xF800)==0x2000){//mov & imm
-//        int rd = (hw>>8)&7;
-//        int imm = hw & 0xFF;
-//        sprintf(out, "movs r%d, #%d", rd, imm);
-//    }
 
 //MOV
  if ((hw& 0xFFC0)==0x43C0){//MVN
@@ -451,16 +434,14 @@ else if ((hw & 0xF800) == 0x2000) {//MOVS imm
     sprintf(out, "movs r%d, #%d", (hw >> 8) & 7, hw & 0xFF);
 }
 else if ((hw & 0xF800) == 0x0000 &&
-         ((hw >> 6) & 31) == 0) {
+         ((hw >> 6) & 31) == 0) {//MOVS reg
     int rd = hw & 7;
     int rm = (hw >> 3) & 7;
     sprintf(out, "movs r%d, r%d", rd, rm);
 }
-    //    else if ((hw& 0xFFC0)==0x0000){//MOVS
-    //       int rd = hw &7;
-    //       int rm = (hw>>3) & 7;
-    //       sprintf(out, "movs r%d, r%d, #0", rd, rm);
-    //   }
+else if (hw==0x46C0){//NOP
+    sprintf(out, "nop");}
+    
 else if ((hw & 0xFF00) == 0x4600) {//MOV(high registers)
     int rd = (hw & 7) | ((hw >> 4) & 8);
     int rm = (hw >> 3) & 0xF;
@@ -2152,3 +2133,8 @@ if (disasm_mode) {
             cycles = cycles + 1;
     }
 }
+
+
+
+
+
